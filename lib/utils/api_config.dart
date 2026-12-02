@@ -1,26 +1,47 @@
 import 'package:flutter/foundation.dart';
 
-/// Configuration helper for API endpoints.
-/// Automatically handles IP differences between Web, Android Local Testing, and Render Cloud Deployment.
+/// Central configuration for the calculator backend.
+///
+/// Release Android/iOS builds use the Render HTTPS backend by default.
+/// Debug Android builds use the PC's local Wi-Fi address for local testing.
+///
+/// You can override the URL at build time with:
+/// flutter build apk --release --dart-define=API_BASE_URL=https://your-url.onrender.com
 class ApiConfig {
-  /// Set your live Render backend URL after deploying to Render.
-  static const String liveProductionUrl = "https://calculator-app.onrender.com";
+  static const String productionUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://calculator-app.onrender.com',
+  );
 
-  /// Local Wi-Fi IP address of your development PC (from ipconfig).
-  static const String localWifiUrl = "http://192.168.29.139:3000";
+  /// Local Node.js server address for a physical Android device.
+  static const String localWifiUrl = 'http://192.168.29.139:3000';
+
+  /// Local Node.js server address for desktop development.
+  static const String localDesktopUrl = 'http://localhost:3000';
 
   static String get baseUrl {
-    if (kIsWeb) {
-      // Automatically uses current web domain (Render or localhost)
-      return Uri.base.origin;
-    } else if (kReleaseMode) {
-      // In Release APK mode, try local Wi-Fi IP if Render URL is default template
-      return localWifiUrl;
-    } else if (defaultTargetPlatform == TargetPlatform.android) {
-      // Local Debug mode over USB (`adb reverse tcp:3000 tcp:3000`) or Wi-Fi
-      return localWifiUrl;
-    } else {
-      return "http://localhost:3000";
+    const configuredUrl = String.fromEnvironment('API_BASE_URL');
+
+    if (configuredUrl.isNotEmpty) {
+      return configuredUrl;
     }
+
+    // Web uses the same origin when the web app is served by the backend.
+    if (kIsWeb) {
+      return Uri.base.origin;
+    }
+
+    // Release APKs use the cloud backend instead of the developer PC.
+    if (kReleaseMode) {
+      return productionUrl;
+    }
+
+    // Debug Android builds use the PC's local Wi-Fi IP.
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return localWifiUrl;
+    }
+
+    // Desktop debug builds use localhost.
+    return localDesktopUrl;
   }
 }
