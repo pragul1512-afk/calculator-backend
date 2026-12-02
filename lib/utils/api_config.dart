@@ -1,47 +1,26 @@
 import 'package:flutter/foundation.dart';
 
-/// Central configuration for the calculator backend.
-///
-/// Release Android/iOS builds use the Render HTTPS backend by default.
-/// Debug Android builds use the PC's local Wi-Fi address for local testing.
-///
-/// You can override the URL at build time with:
-/// flutter build apk --release --dart-define=API_BASE_URL=https://your-url.onrender.com
+/// Configuration helper for API endpoints.
+/// Automatically handles IP differences between Web, Mobile Devices, and Render Cloud Deployment.
 class ApiConfig {
-  static const String productionUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'https://calculator-app.onrender.com',
-  );
+  /// Live Render backend URL
+  static const String liveProductionUrl = "https://calculator-app.onrender.com";
 
-  /// Local Node.js server address for a physical Android device.
-  static const String localWifiUrl = 'http://192.168.29.139:3000';
-
-  /// Local Node.js server address for desktop development.
-  static const String localDesktopUrl = 'http://localhost:3000';
+  /// Local Wi-Fi IP address of development PC (for local Wi-Fi testing)
+  static const String localWifiUrl = "http://192.168.29.139:3000";
 
   static String get baseUrl {
-    const configuredUrl = String.fromEnvironment('API_BASE_URL');
-
-    if (configuredUrl.isNotEmpty) {
-      return configuredUrl;
-    }
-
-    // Web uses the same origin when the web app is served by the backend.
     if (kIsWeb) {
+      // Automatically uses current web origin domain on Render or localhost
       return Uri.base.origin;
-    }
-
-    // Release APKs use the cloud backend instead of the developer PC.
-    if (kReleaseMode) {
-      return productionUrl;
-    }
-
-    // Debug Android builds use the PC's local Wi-Fi IP.
-    if (defaultTargetPlatform == TargetPlatform.android) {
+    } else if (kReleaseMode) {
+      // In Release APK, route requests to live Render cloud backend
+      return liveProductionUrl;
+    } else if (defaultTargetPlatform == TargetPlatform.android) {
+      // In Debug mode over USB or Wi-Fi
       return localWifiUrl;
+    } else {
+      return "http://localhost:3000";
     }
-
-    // Desktop debug builds use localhost.
-    return localDesktopUrl;
   }
 }
