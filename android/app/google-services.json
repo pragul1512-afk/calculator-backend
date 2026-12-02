@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1016741294784",
+    "project_id": "calc-7b86b",
+    "storage_bucket": "calc-7b86b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1016741294784:android:d18cb91d10aa21ba183325",
+        "android_client_info": {
+          "package_name": "com.example.main"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD_XHp-YbOV5kZRSyDY8LedeG9YAiDziyY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
