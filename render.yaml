@@ -2,13 +2,15 @@ services:
   - type: web
     name: calculator-app
     runtime: node
-    rootDir: main/node-server
+    rootDir: .
     buildCommand: npm install
     startCommand: node server.js
     envVars:
+      # Add these values in Render Dashboard > Environment.
+      # Do not store database credentials or JWT secrets in this file.
       - key: DATABASE_URL
-        value: postgresql://neondb_owner:npg_3B5ZPGYqpKbM@ep-bitter-pond-bef17oeg-pooler.c-9.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+        sync: false
       - key: JWT_SECRET
-        value: super_secret_calculator_jwt_key_123!
+        sync: false
       - key: NODE_ENV
         value: production
