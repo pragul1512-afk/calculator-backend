@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: calculator-app
+    runtime: node
+    rootDir: main/node-server
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: DATABASE_URL
+        value: postgresql://neondb_owner:npg_3B5ZPGYqpKbM@ep-bitter-pond-bef17oeg-pooler.c-9.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+      - key: JWT_SECRET
+        value: super_secret_calculator_jwt_key_123!
+      - key: NODE_ENV
+        value: production

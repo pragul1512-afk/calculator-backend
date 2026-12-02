@@ -12,4 +12,10 @@ router.post("/login", authController.login);
 // Current user profile route
 router.get("/me", authenticateToken, authController.getProfile);
 
+// Update FCM Token route for Firebase messaging
+router.post("/fcm-token", authenticateToken, authController.updateFcmToken);
+
+// Clear FCM Token route on logout to stop notification exchange
+router.post("/clear-fcm-token", authenticateToken, authController.clearFcmToken);
+
 module.exports = router;
