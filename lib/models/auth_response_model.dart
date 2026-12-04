@@ -1,6 +1,5 @@
 import 'user_model.dart';
 
-// Model representing backend authentication API response (for both Login and Register).
 class AuthResponseModel {
   final String message;
   final String token;
@@ -12,7 +11,6 @@ class AuthResponseModel {
     required this.user,
   });
 
-  // Factory constructor to parse AuthResponseModel from JSON backend response.
   factory AuthResponseModel.fromJson(Map<String, dynamic> json) {
     return AuthResponseModel(
       message: json['message'] ?? '',
@@ -21,7 +19,6 @@ class AuthResponseModel {
     );
   }
 
-  // Convert AuthResponseModel instance into a Map.
   Map<String, dynamic> toJson() {
     return {
       'message': message,
