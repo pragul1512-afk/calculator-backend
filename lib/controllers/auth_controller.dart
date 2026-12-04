@@ -64,7 +64,7 @@ class AuthController {
 
   Future<String?> _getFcmToken() async {
     try {
-      return await NotificationServiceTokenProvider.getToken();
+      return await NotificationService.getToken();
     } catch (_) {
       return null;
     }
@@ -182,10 +182,3 @@ class AuthController {
   }
 }
 
-class NotificationServiceTokenProvider {
-  static Future<String?> getToken() async {
-    // NotificationService owns Firebase initialization; this helper obtains
-    // the current FCM token without introducing a circular import.
-    return null;
-  }
-}
