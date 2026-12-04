@@ -59,6 +59,14 @@ class NotificationService {
     _initialized = true;
   }
 
+  static Future<String?> getToken() async {
+    try {
+      return await _messaging.getToken();
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> syncToken(String? token) async {
     if (token == null || token.isEmpty) return;
 
