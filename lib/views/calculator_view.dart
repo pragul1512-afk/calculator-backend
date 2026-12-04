@@ -9,6 +9,8 @@ import '../controllers/calculator_controller.dart';
 
 // Import the history screen.
 import 'history_view.dart';
+import 'messages_view.dart';
+import 'admin_portal_view.dart';
 
 // Import the login screen.
 import 'login_view.dart';
@@ -47,6 +49,8 @@ class _CalculatorViewState extends State<CalculatorView> {
 
   // Store the logged-in user's username.
   String? username;
+
+  String role = 'user';
 
   // Called when the CalculatorView is first created.
   @override
@@ -126,6 +130,7 @@ class _CalculatorViewState extends State<CalculatorView> {
 
     // Get the username saved in local storage.
     final name = await authController.getUsername();
+    final userRole = await authController.getRole();
 
     // Check whether the widget is still active and username exists.
     if (mounted && name != null) {
@@ -133,6 +138,7 @@ class _CalculatorViewState extends State<CalculatorView> {
       // Update the UI with the username.
       setState(() {
         username = name;
+        role = userRole;
       });
     }
   }
@@ -320,6 +326,35 @@ class _CalculatorViewState extends State<CalculatorView> {
               );
             },
           ),
+
+          // Messages button. Every authenticated user can view admin messages.
+          IconButton(
+            icon: const Icon(Icons.notifications),
+            tooltip: "Messages",
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const MessagesView(),
+                ),
+              );
+            },
+          ),
+
+          // Admin portal button. The backend also enforces the admin role.
+          if (role == 'admin')
+            IconButton(
+              icon: const Icon(Icons.admin_panel_settings),
+              tooltip: "Admin Portal",
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const AdminPortalView(),
+                  ),
+                );
+              },
+            ),
 
           // Logout button.
           IconButton(
