@@ -1,136 +1,103 @@
-// Load environment variables from .env file into process.env.
 require("dotenv").config();
-
-// Import the Pool class from pg module.
 const { Pool } = require("pg");
+const bcrypt = require("bcryptjs");
 
-
-// ============================================================
-// DATABASE CONNECTION CONFIGURATION
-// ============================================================
-
-// Get database URL from environment variable or construct fallback.
 const connectionString =
-    process.env.DATABASE_URL ||
-    `postgresql://${process.env.DB_USER || "postgres"}:${encodeURIComponent(process.env.DB_PASSWORD || "ragul")}@${process.env.DB_HOST || "localhost"}:${process.env.DB_PORT || 5432}/${process.env.DB_NAME || "calculator_db"}`;
+  process.env.DATABASE_URL ||
+  `postgresql://${process.env.DB_USER || "postgres"}:${encodeURIComponent(process.env.DB_PASSWORD || "ragul")}@${process.env.DB_HOST || "localhost"}:${process.env.DB_PORT || 5432}/${process.env.DB_NAME || "calculator_db"}`;
 
-
-// Mask password before logging connection URL in console.
 const maskedUrl = connectionString.replace(/:([^:@]+)@/, ":****@");
-
-
-// Log database connection attempt URL.
 console.log(`Connecting to PostgreSQL via URL: ${maskedUrl}`);
 
-
-// Determine whether SSL is required for database connection (e.g. Neon PostgreSQL or cloud production).
 const useSsl =
-    connectionString.includes("neon.tech") ||
-    connectionString.includes("sslmode=require") ||
-    process.env.NODE_ENV === "production";
+  connectionString.includes("neon.tech") ||
+  connectionString.includes("sslmode=require") ||
+  process.env.NODE_ENV === "production";
 
-
-// Create PostgreSQL connection pool using pg.Pool with SSL support for Neon.
 const pool = new Pool({
-
-    // Set connection string.
-    connectionString: connectionString,
-
-    // Configure SSL for Neon cloud database.
-    ssl: useSsl ? { rejectUnauthorized: false } : false
+  connectionString,
+  ssl: useSsl ? { rejectUnauthorized: false } : false
 });
 
-
-// ============================================================
-// INITIALIZE DATABASE TABLES
-// ============================================================
-
-// Asynchronous function to initialize required database tables automatically.
 async function initDb() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        username VARCHAR(100) UNIQUE NOT NULL,
+        email VARCHAR(150) UNIQUE NOT NULL,
+        password VARCHAR(255) NOT NULL,
+        role VARCHAR(20) NOT NULL DEFAULT 'user',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
 
-    // Start try block for table creation error handling.
-    try {
+    await pool.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'user';
+    `);
 
-        // Execute SQL query to create users table if it does not exist.
-        await pool.query(`
-            CREATE TABLE IF NOT EXISTS users (
-                id SERIAL PRIMARY KEY,
-                username VARCHAR(100) UNIQUE NOT NULL,
-                email VARCHAR(150) UNIQUE NOT NULL,
-                password VARCHAR(255) NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );
-        `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS calculation_history (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        num1 NUMERIC NOT NULL,
+        num2 NUMERIC NOT NULL,
+        operator VARCHAR(10) NOT NULL,
+        result NUMERIC NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
 
+    await pool.query(`
+      ALTER TABLE calculation_history
+      ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+    `);
 
-        // Execute SQL query to create calculation_history table if it does not exist.
-        await pool.query(`
-            CREATE TABLE IF NOT EXISTS calculation_history (
-                id SERIAL PRIMARY KEY,
-                user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-                num1 NUMERIC NOT NULL,
-                num2 NUMERIC NOT NULL,
-                operator VARCHAR(10) NOT NULL,
-                result NUMERIC NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );
-        `);
+    await pool.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS fcm_token VARCHAR(255);
+    `);
 
+    await pool.query(`
+      ALTER TABLE calculation_history
+      ADD COLUMN IF NOT EXISTS fcm_token VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS message_token VARCHAR(500);
+    `);
 
-        // Ensure user_id column exists in calculation_history table.
-        await pool.query(`
-            ALTER TABLE calculation_history
-            ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
-        `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS admin_messages (
+        id SERIAL PRIMARY KEY,
+        title VARCHAR(200) NOT NULL,
+        body TEXT NOT NULL,
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
 
+    // Optional secure bootstrap: configure ADMIN_EMAIL and ADMIN_PASSWORD in Render.
+    if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
+      const email = process.env.ADMIN_EMAIL.toLowerCase().trim();
+      const username = process.env.ADMIN_USERNAME || "admin";
+      const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 10);
 
-        // Ensure fcm_token column exists in users table for Firebase Cloud Messaging.
-        await pool.query(`
-            ALTER TABLE users
-            ADD COLUMN IF NOT EXISTS fcm_token VARCHAR(255);
-        `);
+      await pool.query(
+        `INSERT INTO users (username, email, password, role)
+         VALUES ($1, $2, $3, 'admin')
+         ON CONFLICT (email)
+         DO UPDATE SET role = 'admin'`,
+        [username, email, hash]
+      );
 
-
-        // Ensure fcm_token and message_token columns exist in calculation_history table.
-        await pool.query(`
-            ALTER TABLE calculation_history
-            ADD COLUMN IF NOT EXISTS fcm_token VARCHAR(255),
-            ADD COLUMN IF NOT EXISTS message_token VARCHAR(500);
-        `);
-
-
-        // Log table initialization success message.
-        console.log("PostgreSQL tables initialized successfully");
-
-
-    // Catch any error during table initialization.
-    } catch (err) {
-
-        // Log table initialization error.
-        console.error("Failed to initialize PostgreSQL tables:", err);
+      console.log(`Admin account ready: ${email}`);
     }
+
+    console.log("PostgreSQL tables initialized successfully");
+  } catch (err) {
+    console.error("Failed to initialize PostgreSQL tables:", err);
+  }
 }
 
-
-// Event listener for new database connections.
-pool.on("connect", () => {
-
-    // Log successful connection.
-    console.log("PostgreSQL connected successfully");
-});
-
-
-// Event listener for pool errors.
-pool.on("error", (error) => {
-
-    // Log pool error.
-    console.error("PostgreSQL Pool Error:", error);
-});
-
-
-// Execute table initialization function.
+pool.on("connect", () => console.log("PostgreSQL connected successfully"));
+pool.on("error", (error) => console.error("PostgreSQL Pool Error:", error));
 initDb();
 
-
-// Export database pool instance.
 module.exports = pool;
