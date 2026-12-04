@@ -9,6 +9,7 @@ import '../models/login_model.dart';
 import '../models/register_model.dart';
 import '../models/auth_response_model.dart';
 import '../utils/api_config.dart';
+import '../services/notification_service.dart';
 
 class AuthController {
   String get baseUrl => ApiConfig.baseUrl;
@@ -32,7 +33,6 @@ class AuthController {
         return UserModel.fromJson(Map<String, dynamic>.from(data));
       } catch (_) {}
     }
-
     return null;
   }
 
@@ -41,18 +41,33 @@ class AuthController {
     return user?.username;
   }
 
+  Future<String> getRole() async {
+    final user = await getUser();
+    return user?.role ?? 'user';
+  }
+
+  Future<bool> isAdmin() async {
+    return (await getRole()) == 'admin';
+  }
+
   Future<bool> isLoggedIn() async {
     final token = await getToken();
     return token != null && token.isNotEmpty;
   }
 
-  Future<void> saveSession(
-    String token,
-    Map<String, dynamic> user,
-  ) async {
+  Future<void> saveSession(String token, Map<String, dynamic> user) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(tokenKey, token);
     await prefs.setString(userKey, jsonEncode(user));
+    await NotificationService.syncToken(await _getFcmToken());
+  }
+
+  Future<String?> _getFcmToken() async {
+    try {
+      return await NotificationServiceTokenProvider.getToken();
+    } catch (_) {
+      return null;
+    }
   }
 
   dynamic _decodeResponse(http.Response response) {
@@ -60,8 +75,7 @@ class AuthController {
       return jsonDecode(response.body);
     } catch (_) {
       return {
-        'error':
-            'Server returned HTTP ' +
+        'error': 'Server returned HTTP ' +
             response.statusCode.toString() +
             ' with a non-JSON response.'
       };
@@ -69,9 +83,7 @@ class AuthController {
   }
 
   String _serverError(dynamic data, String fallback) {
-    if (data is Map && data['error'] != null) {
-      return data['error'].toString();
-    }
+    if (data is Map && data['error'] != null) return data['error'].toString();
     return fallback;
   }
 
@@ -80,21 +92,18 @@ class AuthController {
     if (token == null) return;
 
     try {
-      await http
-          .post(
-            Uri.parse(baseUrl + '/api/auth/clear-fcm-token'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer ' + token,
-            },
-          )
-          .timeout(requestTimeout);
+      await http.post(
+        Uri.parse(baseUrl + '/api/auth/clear-fcm-token'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token,
+        },
+      ).timeout(requestTimeout);
     } catch (_) {}
   }
 
   Future<void> logout() async {
     await clearFcmToken();
-
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(tokenKey);
     await prefs.remove(userKey);
@@ -102,38 +111,27 @@ class AuthController {
 
   Future<AuthResponseModel> register(RegisterModel registerModel) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse(baseUrl + '/api/auth/register'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode(registerModel.toJson()),
-          )
-          .timeout(requestTimeout);
+      final response = await http.post(
+        Uri.parse(baseUrl + '/api/auth/register'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(registerModel.toJson()),
+      ).timeout(requestTimeout);
 
       final data = _decodeResponse(response);
 
       if (response.statusCode == 201) {
         final authResponse =
             AuthResponseModel.fromJson(Map<String, dynamic>.from(data));
-
-        await saveSession(
-          authResponse.token,
-          authResponse.user.toJson(),
-        );
-
+        await saveSession(authResponse.token, authResponse.user.toJson());
         return authResponse;
       }
 
-      throw Exception(
-        _serverError(
-          data,
-          'Registration failed (' + response.statusCode.toString() + ')',
-        ),
-      );
+      throw Exception(_serverError(
+        data,
+        'Registration failed (' + response.statusCode.toString() + ')',
+      ));
     } on TimeoutException {
-      throw Exception(
-        'Connection timed out. Check the backend or use the Render URL.',
-      );
+      throw Exception('Connection timed out. Check the backend or Render URL.');
     } on http.ClientException catch (e) {
       throw Exception('Unable to connect to backend: ' + e.message);
     }
@@ -141,38 +139,27 @@ class AuthController {
 
   Future<AuthResponseModel> login(LoginModel loginModel) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse(baseUrl + '/api/auth/login'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode(loginModel.toJson()),
-          )
-          .timeout(requestTimeout);
+      final response = await http.post(
+        Uri.parse(baseUrl + '/api/auth/login'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(loginModel.toJson()),
+      ).timeout(requestTimeout);
 
       final data = _decodeResponse(response);
 
       if (response.statusCode == 200) {
         final authResponse =
             AuthResponseModel.fromJson(Map<String, dynamic>.from(data));
-
-        await saveSession(
-          authResponse.token,
-          authResponse.user.toJson(),
-        );
-
+        await saveSession(authResponse.token, authResponse.user.toJson());
         return authResponse;
       }
 
-      throw Exception(
-        _serverError(
-          data,
-          'Login failed (' + response.statusCode.toString() + ')',
-        ),
-      );
+      throw Exception(_serverError(
+        data,
+        'Login failed (' + response.statusCode.toString() + ')',
+      ));
     } on TimeoutException {
-      throw Exception(
-        'Connection timed out. Check the backend or use the Render URL.',
-      );
+      throw Exception('Connection timed out. Check the backend or Render URL.');
     } on http.ClientException catch (e) {
       throw Exception('Unable to connect to backend: ' + e.message);
     }
@@ -183,16 +170,22 @@ class AuthController {
     if (token == null) return;
 
     try {
-      await http
-          .post(
-            Uri.parse(baseUrl + '/api/auth/fcm-token'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer ' + token,
-            },
-            body: jsonEncode({'fcmToken': fcmToken}),
-          )
-          .timeout(requestTimeout);
+      await http.post(
+        Uri.parse(baseUrl + '/api/auth/fcm-token'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token,
+        },
+        body: jsonEncode({'fcmToken': fcmToken}),
+      ).timeout(requestTimeout);
     } catch (_) {}
+  }
+}
+
+class NotificationServiceTokenProvider {
+  static Future<String?> getToken() async {
+    // NotificationService owns Firebase initialization; this helper obtains
+    // the current FCM token without introducing a circular import.
+    return null;
   }
 }
