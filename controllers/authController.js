@@ -5,6 +5,10 @@ const pool = require("../config/database");
 const JWT_SECRET =
   process.env.JWT_SECRET || "fallback_default_secret_key";
 
+// ============================================================
+// REGISTER NEW USER
+// ============================================================
+
 async function register(req, res) {
   try {
     const { username, email, password } = req.body;
@@ -12,6 +16,7 @@ async function register(req, res) {
     if (!username || !email || !password) {
       return res.status(400).json({ error: "Username, email, and password are required" });
     }
+
     if (password.length < 6) {
       return res.status(400).json({ error: "Password must be at least 6 characters long" });
     }
@@ -38,7 +43,7 @@ async function register(req, res) {
 
     const user = newUser.rows[0];
     const token = jwt.sign(
-      { id: user.id, username: user.username, email: user.email, role: user.role },
+      { id: user.id, username: user.username, email: user.email, role: user.role || "user" },
       JWT_SECRET,
       { expiresIn: "7d" }
     );
@@ -50,7 +55,8 @@ async function register(req, res) {
         id: user.id,
         username: user.username,
         email: user.email,
-        role: user.role
+        role: user.role || "user",
+        created_at: user.created_at
       }
     });
   } catch (error) {
@@ -58,6 +64,10 @@ async function register(req, res) {
     res.status(500).json({ error: error.message || "Failed to register user" });
   }
 }
+
+// ============================================================
+// LOGIN USER
+// ============================================================
 
 async function login(req, res) {
   try {
@@ -100,7 +110,8 @@ async function login(req, res) {
         id: user.id,
         username: user.username,
         email: user.email,
-        role
+        role,
+        created_at: user.created_at
       }
     });
   } catch (error) {
@@ -109,15 +120,21 @@ async function login(req, res) {
   }
 }
 
+// ============================================================
+// GET CURRENT USER PROFILE
+// ============================================================
+
 async function getProfile(req, res) {
   try {
     const result = await pool.query(
       "SELECT id, username, email, role, created_at FROM users WHERE id = $1",
       [req.user.id]
     );
+
     if (result.rows.length === 0) {
       return res.status(404).json({ error: "User not found" });
     }
+
     res.json(result.rows[0]);
   } catch (error) {
     console.error("PROFILE ERROR:", error);
@@ -125,24 +142,35 @@ async function getProfile(req, res) {
   }
 }
 
+// ============================================================
+// UPDATE USER FCM TOKEN FOR FIREBASE NOTIFICATIONS
+// ============================================================
+
 async function updateFcmToken(req, res) {
   try {
     const { fcmToken } = req.body;
     if (!fcmToken) {
       return res.status(400).json({ error: "fcmToken is required" });
     }
+
     await pool.query("UPDATE users SET fcm_token = $1 WHERE id = $2", [fcmToken, req.user.id]);
-    res.json({ message: "FCM token updated successfully" });
+
+    res.json({ message: "FCM token updated successfully", fcmToken });
   } catch (error) {
     console.error("FCM TOKEN UPDATE ERROR:", error);
     res.status(500).json({ error: "Failed to update FCM token" });
   }
 }
 
+// ============================================================
+// CLEAR USER FCM TOKEN ON LOGOUT
+// ============================================================
+
 async function clearFcmToken(req, res) {
   try {
     await pool.query("UPDATE users SET fcm_token = NULL WHERE id = $1", [req.user.id]);
-    res.json({ message: "FCM token cleared successfully" });
+
+    res.json({ message: "FCM token cleared successfully on logout" });
   } catch (error) {
     console.error("CLEAR FCM TOKEN ERROR:", error);
     res.status(500).json({ error: "Failed to clear FCM token" });

@@ -5,22 +5,22 @@ const messageController = require("../controllers/messageController");
 const authenticateToken = require("../middleware/authMiddleware");
 const requireAdmin = require("../middleware/adminMiddleware");
 
-// Every authenticated user can view messages.
+// Normal logged-in users can view messages
 router.get(
   "/messages",
   authenticateToken,
   messageController.getMessages
 );
 
-// Only an authenticated admin can send a notification.
+// Only admin can send messages
 router.post(
   "/admin/messages",
   authenticateToken,
   requireAdmin,
-  messageController.sendMessage
+  messageController.sendAdminMessage || messageController.sendMessage
 );
 
-// Only an authenticated admin can view the admin message history.
+// Only admin can view sent-message history
 router.get(
   "/admin/messages",
   authenticateToken,
