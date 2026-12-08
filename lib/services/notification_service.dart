@@ -8,40 +8,91 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/api_config.dart';
 
+// ============================================================
+// FIREBASE BACKGROUND MESSAGE HANDLER
+// ============================================================
+
 @pragma('vm:entry-point')
-Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+Future<void> firebaseMessagingBackgroundHandler(
+    RemoteMessage message,
+    ) async {
+  // Initialize Firebase for background messages.
   await Firebase.initializeApp();
 }
 
+// ============================================================
+// NOTIFICATION SERVICE
+// ============================================================
+
 class NotificationService {
-  static final FirebaseMessaging _messaging = FirebaseMessaging.instance;
+  // Firebase Messaging instance.
+  static final FirebaseMessaging _messaging =
+      FirebaseMessaging.instance;
+
+  // Local notification plugin.
   static final FlutterLocalNotificationsPlugin _local =
-      FlutterLocalNotificationsPlugin();
+  FlutterLocalNotificationsPlugin();
+
+  // ==========================================================
+  // ANDROID NOTIFICATION CHANNEL
+  // ==========================================================
 
   static const AndroidNotificationChannel _channel =
-      AndroidNotificationChannel(
+  AndroidNotificationChannel(
     'admin_messages',
     'Admin Messages',
-    description: 'Notifications sent by the calculator administrator.',
+    description:
+    'Notifications sent by the calculator administrator.',
+
+    // Maximum importance allows heads-up popup.
     importance: Importance.max,
+
+    // Play notification sound.
+    playSound: true,
+
+    // Enable vibration.
+    enableVibration: true,
   );
 
+  // Prevent Firebase from being initialized more than once.
   static bool _initialized = false;
 
+  // ==========================================================
+  // INITIALIZE NOTIFICATION SERVICE
+  // ==========================================================
+
   static Future<void> initialize() async {
+    // Stop if already initialized.
     if (_initialized) return;
 
+    // Initialize Firebase.
     await Firebase.initializeApp();
 
-    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
-    const settings = InitializationSettings(android: androidSettings);
-    await _local.initialize(settings);
+    // Android notification settings.
+    const androidSettings =
+    AndroidInitializationSettings(
+      '@mipmap/ic_launcher',
+    );
 
+    // General notification settings.
+    const settings = InitializationSettings(
+      android: androidSettings,
+    );
+
+    // Initialize local notifications.
+    await _local.initialize(
+      settings,
+    );
+
+    // Create/update Android notification channel.
     await _local
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(_channel);
+        AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(
+      _channel,
+    );
 
+    // Request Firebase notification permission.
     await _messaging.requestPermission(
       alert: true,
       badge: true,
@@ -49,15 +100,36 @@ class NotificationService {
       provisional: false,
     );
 
-    FirebaseMessaging.onMessage.listen(_showForegroundNotification);
-    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    // Request Android 13+ notification permission.
+    await _local
+        .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>()
+        ?.requestNotificationsPermission();
 
-    _messaging.onTokenRefresh.listen((newToken) async {
-      await syncToken(newToken);
-    });
+    // Listen for notifications when the app is open.
+    FirebaseMessaging.onMessage.listen(
+      _showForegroundNotification,
+    );
 
+    // Register background message handler.
+    FirebaseMessaging.onBackgroundMessage(
+      firebaseMessagingBackgroundHandler,
+    );
+
+    // Listen for FCM token changes.
+    _messaging.onTokenRefresh.listen(
+          (newToken) async {
+        await syncToken(newToken);
+      },
+    );
+
+    // Mark notification service as initialized.
     _initialized = true;
   }
+
+  // ==========================================================
+  // GET FCM TOKEN
+  // ==========================================================
 
   static Future<String?> getToken() async {
     try {
@@ -67,41 +139,117 @@ class NotificationService {
     }
   }
 
-  static Future<void> syncToken(String? token) async {
-    if (token == null || token.isEmpty) return;
+  // ==========================================================
+  // SEND FCM TOKEN TO BACKEND
+  // ==========================================================
 
-    final prefs = await SharedPreferences.getInstance();
-    final authToken = prefs.getString('auth_token');
-    if (authToken == null || authToken.isEmpty) return;
+  static Future<void> syncToken(
+      String? token,
+      ) async {
+    // Do nothing if token is empty.
+    if (token == null || token.isEmpty) {
+      return;
+    }
+
+    // Get SharedPreferences.
+    final prefs =
+    await SharedPreferences.getInstance();
+
+    // Get logged-in user's JWT token.
+    final authToken =
+    prefs.getString('auth_token');
+
+    // User is not logged in.
+    if (authToken == null ||
+        authToken.isEmpty) {
+      return;
+    }
 
     try {
+      // Send FCM token to Node.js backend.
       await http.post(
-        Uri.parse(ApiConfig.baseUrl + '/api/auth/fcm-token'),
+        Uri.parse(
+          '${ApiConfig.baseUrl}/api/auth/fcm-token',
+        ),
         headers: {
-          'Authorization': 'Bearer ' + authToken,
-          'Content-Type': 'application/json',
+          'Authorization':
+          'Bearer $authToken',
+          'Content-Type':
+          'application/json',
         },
-        body: jsonEncode({'fcmToken': token}),
+        body: jsonEncode({
+          'fcmToken': token,
+        }),
       );
-    } catch (_) {}
+    } catch (_) {
+      // Ignore network errors here.
+    }
   }
 
-  static Future<void> _showForegroundNotification(RemoteMessage message) async {
-    final notification = message.notification;
-    final title = notification?.title ?? message.data['title'] ?? 'New message';
-    final body = notification?.body ?? message.data['body'] ?? 'You have a new message';
+  // ==========================================================
+  // SHOW FOREGROUND NOTIFICATION
+  // ==========================================================
 
+  static Future<void> _showForegroundNotification(
+      RemoteMessage message,
+      ) async {
+    // Get Firebase notification information.
+    final notification =
+        message.notification;
+
+    // Get notification title.
+    final title =
+        notification?.title ??
+            message.data['title'] ??
+            'New message';
+
+    // Get notification body.
+    final body =
+        notification?.body ??
+            message.data['body'] ??
+            'You have a new message';
+
+    // Show local Android notification.
     await _local.show(
       message.hashCode,
+
+      // Notification title.
       title,
+
+      // Notification message.
       body,
+
+      // Android notification details.
       const NotificationDetails(
         android: AndroidNotificationDetails(
+          // Channel ID.
           'admin_messages',
+
+          // Channel name.
           'Admin Messages',
-          channelDescription: 'Notifications sent by the calculator administrator.',
+
+          // Channel description.
+          channelDescription:
+          'Notifications sent by the calculator administrator.',
+
+          // Maximum importance.
+          // This is required for heads-up notifications.
           importance: Importance.max,
+
+          // High priority.
           priority: Priority.high,
+
+          // Play notification sound.
+          playSound: true,
+
+          // Vibrate the phone.
+          enableVibration: true,
+
+          // Automatically remove notification
+          // after the user taps it.
+          autoCancel: true,
+
+          // Application icon.
           icon: '@mipmap/ic_launcher',
         ),
       ),
@@ -109,59 +257,148 @@ class NotificationService {
   }
 }
 
+// ============================================================
+// MESSAGE SERVICE
+// ============================================================
+
 class MessageService {
-  final String baseUrl = ApiConfig.baseUrl;
+  // Backend URL.
+  final String baseUrl =
+      ApiConfig.baseUrl;
+
+  // ==========================================================
+  // GET AUTH TOKEN
+  // ==========================================================
 
   Future<String?> _token() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('auth_token');
+    // Get SharedPreferences.
+    final prefs =
+    await SharedPreferences.getInstance();
+
+    // Return logged-in user's JWT token.
+    return prefs.getString(
+      'auth_token',
+    );
   }
 
-  Future<List<Map<String, dynamic>>> getMessages() async {
+  // ==========================================================
+  // GET MESSAGES - NORMAL USERS
+  // ==========================================================
+
+  Future<List<Map<String, dynamic>>>
+  getMessages() async {
+    // Get JWT token.
     final token = await _token();
+
+    // Send GET request to backend.
     final response = await http.get(
-      Uri.parse(baseUrl + '/api/messages'),
+      Uri.parse(
+        '$baseUrl/api/messages',
+      ),
       headers: {
-        'Authorization': 'Bearer ' + (token ?? ''),
-        'Content-Type': 'application/json',
+        'Authorization':
+        'Bearer ${token ?? ''}',
+        'Content-Type':
+        'application/json',
       },
     );
-    final data = jsonDecode(response.body);
+
+    // Convert JSON response to Dart object.
+    final data =
+    jsonDecode(response.body);
+
+    // Check for backend error.
     if (response.statusCode != 200) {
-      throw Exception(data['error'] ?? 'Failed to load messages');
+      throw Exception(
+        data['error'] ??
+            'Failed to load messages',
+      );
     }
-    return List<Map<String, dynamic>>.from(data);
+
+    // Return messages.
+    return List<Map<String, dynamic>>.from(
+      data,
+    );
   }
 
-  Future<void> sendAdminMessage(String title, String body) async {
+  // ==========================================================
+  // SEND MESSAGE - ADMIN ONLY
+  // ==========================================================
+
+  Future<void> sendAdminMessage(
+      String title,
+      String body,
+      ) async {
+    // Get JWT token.
     final token = await _token();
+
+    // Send POST request to backend.
     final response = await http.post(
-      Uri.parse(baseUrl + '/api/admin/messages'),
+      Uri.parse(
+        '$baseUrl/api/admin/messages',
+      ),
       headers: {
-        'Authorization': 'Bearer ' + (token ?? ''),
-        'Content-Type': 'application/json',
+        'Authorization':
+        'Bearer ${token ?? ''}',
+        'Content-Type':
+        'application/json',
       },
-      body: jsonEncode({'title': title, 'body': body}),
+      body: jsonEncode({
+        'title': title,
+        'body': body,
+      }),
     );
-    final data = jsonDecode(response.body);
+
+    // Convert response to Dart object.
+    final data =
+    jsonDecode(response.body);
+
+    // Check whether notification was sent.
     if (response.statusCode != 201) {
-      throw Exception(data['error'] ?? 'Failed to send notification');
+      throw Exception(
+        data['error'] ??
+            'Failed to send notification',
+      );
     }
   }
 
-  Future<List<Map<String, dynamic>>> getAdminMessages() async {
+  // ==========================================================
+  // GET ADMIN MESSAGE HISTORY
+  // ==========================================================
+
+  Future<List<Map<String, dynamic>>>
+  getAdminMessages() async {
+    // Get JWT token.
     final token = await _token();
+
+    // Send GET request to backend.
     final response = await http.get(
-      Uri.parse(baseUrl + '/api/admin/messages'),
+      Uri.parse(
+        '$baseUrl/api/admin/messages',
+      ),
       headers: {
-        'Authorization': 'Bearer ' + (token ?? ''),
-        'Content-Type': 'application/json',
+        'Authorization':
+        'Bearer ${token ?? ''}',
+        'Content-Type':
+        'application/json',
       },
     );
-    final data = jsonDecode(response.body);
+
+    // Convert response to Dart object.
+    final data =
+    jsonDecode(response.body);
+
+    // Check for backend error.
     if (response.statusCode != 200) {
-      throw Exception(data['error'] ?? 'Failed to load admin messages');
+      throw Exception(
+        data['error'] ??
+            'Failed to load admin messages',
+      );
     }
-    return List<Map<String, dynamic>>.from(data);
+
+    // Return admin message history.
+    return List<Map<String, dynamic>>.from(
+      data,
+    );
   }
 }
