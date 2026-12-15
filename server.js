@@ -3,6 +3,7 @@ const express = require("express");
 const cors = require("cors");
 const path = require("path");
 
+const stripeRoutes = require("./routes/stripeRoutes");
 const authRoutes = require("./routes/authRoutes");
 const calculatorRoutes = require("./routes/calculatorRoutes");
 const messageRoutes = require("./routes/messageRoutes");
@@ -23,6 +24,7 @@ app.get("/health", (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api", calculatorRoutes);
 app.use("/api", messageRoutes);
+app.use("/api/stripe", stripeRoutes);
 
 const PUBLIC_DIR = path.join(__dirname, "public", "web");
 app.use(express.static(PUBLIC_DIR));
