@@ -37,6 +37,22 @@ async function initDb() {
     `);
 
     await pool.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS plan VARCHAR(30) NOT NULL DEFAULT 'free';
+    `);
+
+    await pool.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_customer_id VARCHAR(255);
+    `);
+
+    await pool.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_subscription_id VARCHAR(255);
+    `);
+
+    await pool.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_status VARCHAR(50) DEFAULT 'inactive';
+    `);
+
+    await pool.query(`
       CREATE TABLE IF NOT EXISTS calculation_history (
         id SERIAL PRIMARY KEY,
         user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
@@ -73,7 +89,6 @@ async function initDb() {
       );
     `);
 
-    // Optional secure bootstrap: configure ADMIN_EMAIL and ADMIN_PASSWORD in Render.
     if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
       const email = process.env.ADMIN_EMAIL.toLowerCase().trim();
       const username = process.env.ADMIN_USERNAME || "admin";
