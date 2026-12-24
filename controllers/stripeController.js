@@ -6,6 +6,14 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 async function createCheckoutSession(req, res) {
   try {
     const userId = req.user.id;
+    const requestedPlan =
+      String(req.body?.plan || "basic").toLowerCase().trim();
+
+    if (requestedPlan !== "basic" && requestedPlan !== "pro") {
+      return res.status(400).json({
+        error: "Invalid subscription plan. Choose basic or pro.",
+      });
+    }
 
     const userResult = await pool.query(
       `SELECT id, email, username, plan, subscription_status
@@ -20,9 +28,20 @@ async function createCheckoutSession(req, res) {
 
     const user = userResult.rows[0];
 
-    if (user.subscription_status === "active" && user.plan !== "free") {
+    if (user.subscription_status === "active" && user.plan === requestedPlan) {
       return res.status(400).json({
-        error: `You are already subscribed to the ${user.plan} plan.`,
+        error: `You are already subscribed to the ${requestedPlan} plan.`,
+      });
+    }
+
+    const priceId =
+      requestedPlan === "pro"
+        ? process.env.STRIPE_PRO_PRICE_ID
+        : process.env.STRIPE_BASIC_PRICE_ID;
+
+    if (!priceId) {
+      return res.status(500).json({
+        error: `STRIPE_${requestedPlan.toUpperCase()}_PRICE_ID is not configured on the server.`,
       });
     }
 
@@ -51,7 +70,7 @@ async function createCheckoutSession(req, res) {
       customer_email: user.email,
       line_items: [
         {
-          price: process.env.STRIPE_BASIC_PRICE_ID,
+          price: priceId,
           quantity: 1,
         },
       ],
@@ -59,12 +78,12 @@ async function createCheckoutSession(req, res) {
       cancel_url: cancelUrl,
       metadata: {
         userId: String(user.id),
-        plan: "basic",
+        plan: requestedPlan,
       },
       subscription_data: {
         metadata: {
           userId: String(user.id),
-          plan: "basic",
+          plan: requestedPlan,
         },
       },
     });
