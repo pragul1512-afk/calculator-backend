@@ -10,7 +10,8 @@ import '../controllers/calculator_controller.dart';
 // Import the history screen.
 import 'history_view.dart';
 import 'messages_view.dart';
-import 'admin_portal_view.dart';
+import '../services/subscription_service.dart';
+import 'plans_view.dart';
 
 // Import the login screen.
 import 'login_view.dart';
@@ -52,6 +53,10 @@ class _CalculatorViewState extends State<CalculatorView> {
 
   String role = 'user';
 
+  final SubscriptionService subscriptionService = SubscriptionService();
+  String currentPlan = 'free';
+  bool subscriptionActive = false;
+
   // Called when the CalculatorView is first created.
   @override
   void initState() {
@@ -61,6 +66,49 @@ class _CalculatorViewState extends State<CalculatorView> {
 
     // Load the logged-in user's username.
     loadUser();
+    loadSubscription();
+  }
+
+  Future<void> loadSubscription() async {
+    try {
+      final data = await subscriptionService.getSubscription();
+      if (!mounted) return;
+      setState(() {
+        currentPlan = data['plan']?.toString().toLowerCase() ?? 'free';
+        subscriptionActive = data['active'] == true;
+      });
+    } catch (e) {
+      debugPrint('SUBSCRIPTION LOAD ERROR: $e');
+    }
+  }
+
+  void openPlans() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const PlansView()),
+    ).then((_) => loadSubscription());
+  }
+
+  Widget buildSubscriptionCard() {
+    final name = currentPlan == 'basic'
+        ? 'Basic Plan'
+        : currentPlan == 'pro'
+            ? 'Pro Plan'
+            : 'Free Plan';
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      child: ListTile(
+        leading: Icon(
+          subscriptionActive ? Icons.workspace_premium : Icons.lock_outline,
+          color: Colors.deepPurple,
+          size: 32,
+        ),
+        title: const Text('Current Subscription'),
+        subtitle: Text(subscriptionActive ? '$name • Active' : name),
+        trailing: const Icon(Icons.arrow_forward_ios, size: 18),
+        onTap: openPlans,
+      ),
+    );
   }
 
   // Function to display a SnackBar message.
@@ -372,7 +420,7 @@ class _CalculatorViewState extends State<CalculatorView> {
       ),
 
       // Create the main body of the calculator.
-      body: Padding(
+      body: Column(children: [buildSubscriptionCard(), Expanded(child: Padding(
 
         // Add 20 pixels of space around the body.
         padding: const EdgeInsets.all(20),
@@ -551,7 +599,7 @@ class _CalculatorViewState extends State<CalculatorView> {
               ),
           ],
         ),
-      ),
+))      ),
     );
   }
 }
