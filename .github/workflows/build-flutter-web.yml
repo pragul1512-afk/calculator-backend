@@ -1,0 +1,61 @@
+name: Build Flutter Web and Deploy to Main
+
+on:
+  push:
+    branches:
+      - flutter-frontend
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-web:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Flutter frontend
+        uses: actions/checkout@v4
+        with:
+          ref: flutter-frontend
+          path: flutter_app
+
+      - name: Checkout backend main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: backend
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.2'
+          channel: stable
+          cache: true
+
+      - name: Get Flutter packages
+        working-directory: flutter_app
+        run: flutter pub get
+
+      - name: Build Flutter Web
+        working-directory: flutter_app
+        run: flutter build web --release
+
+      - name: Replace deployed web files
+        run: |
+          rm -rf backend/public/web/*
+          mkdir -p backend/public/web
+          cp -R flutter_app/build/web/. backend/public/web/
+
+      - name: Commit and push web build to main
+        working-directory: backend
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/web
+          if git diff --cached --quiet; then
+            echo "No web changes to commit."
+          else
+            git commit -m "Deploy Flutter Web from flutter-frontend"
+            git push origin HEAD:main
+          fi
