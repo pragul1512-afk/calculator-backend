@@ -328,6 +328,35 @@ class _CalculatorViewState extends State<CalculatorView> {
   }
 
   // Build the user interface of the calculator screen.
+  void openHistory() {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => HistoryView(calculatorController: calculatorController)));
+  }
+
+  void openMessages() {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const MessagesView()));
+  }
+
+  void showMoreMenu() {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(padding: EdgeInsets.all(16), child: Text('More Options', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+          ListTile(leading: const Icon(Icons.history), title: const Text('History'), onTap: () { Navigator.pop(sheetContext); openHistory(); }),
+          ListTile(leading: const Icon(Icons.notifications), title: const Text('Messages'), onTap: () { Navigator.pop(sheetContext); openMessages(); }),
+          ListTile(leading: const Icon(Icons.workspace_premium), title: const Text('Plans'), onTap: () { Navigator.pop(sheetContext); openPlans(); }),
+          ListTile(leading: const Icon(Icons.logout), title: const Text('Logout'), onTap: () { Navigator.pop(sheetContext); logout(); }),
+          const SizedBox(height: 12),
+        ]),
+      ),
+    );
+  }
+
+  void openPlans() {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const PlansView())).then((_) => loadSubscription());
+  }
+
   @override
   Widget build(BuildContext context) {
 
@@ -388,21 +417,6 @@ class _CalculatorViewState extends State<CalculatorView> {
               );
             },
           ),
-
-          // Admin portal button. The backend also enforces the admin role.
-          if (role == 'admin')
-            IconButton(
-              icon: const Icon(Icons.admin_panel_settings),
-              tooltip: "Admin Portal",
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const AdminPortalView(),
-                  ),
-                );
-              },
-            ),
 
           // Logout button.
           IconButton(
@@ -599,7 +613,18 @@ class _CalculatorViewState extends State<CalculatorView> {
               ),
           ],
         ),
-))      ),
+      ),
+    ),
+  ],
+),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: 0,
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.calculate_outlined), selectedIcon: Icon(Icons.calculate), label: 'Calculator'),
+          NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
+        ],
+        onDestinationSelected: (index) { if (index == 1) showMoreMenu(); },
+      ),
     );
   }
 }
