@@ -353,10 +353,6 @@ class _CalculatorViewState extends State<CalculatorView> {
     );
   }
 
-  void openPlans() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const PlansView())).then((_) => loadSubscription());
-  }
-
   @override
   Widget build(BuildContext context) {
 
